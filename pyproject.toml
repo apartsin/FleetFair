@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fleetfair"
+version = "0.1.0"
+description = "Fair driver fuel assessment and planned vehicle swaps from fleet telematics"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Alexander Apartsin" }, { name = "Yehudit Aperstein" }]
+dependencies = ["numpy>=1.22", "pandas>=1.4", "scipy>=1.8"]
+
+[project.urls]
+Homepage = "https://github.com/apartsin/FleetFair"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+packages = ["fleetfair"]

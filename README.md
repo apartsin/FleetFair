@@ -58,7 +58,8 @@ fs.drivers().to_csv("drivers.csv", index=False)
 
 Options: `mode="cautious"` (default; crossed random effects, fewer wrong flags) or `mode="sensitive"` (flags more,
 scores only drivers with narrow intervals and away/visitor trips); `level=0.90`; `min_vehicles=5` (segments driven by
-fewer vehicles are dropped).
+fewer vehicles are dropped);
+`min_road_sharing=0.6` (see Limits).
 
 ## Try it
 
@@ -82,6 +83,12 @@ wrong; 16,163 clears, 95 wrong). It needs the paper's analysis scripts and proce
 - Batch tool: it reads a trip table and writes reports; no streaming or route planning.
 - Drivers need some shared vehicles: a driver whose vehicle no one else drives is `unlinked`, and their answer rests
   on the fleet prior.
+- Drivers need shared roads: if a driver is alone on most of their road segments, the road estimates absorb the
+  driver's waste and the estimate falls towards zero. `drivers()` reports `road_sharing`, the share of km driven by
+  others on the driver's segments (k equally active drivers per segment give 1 - 1/k). Below `min_road_sharing`
+  (default 0.6, so two drivers per segment are not enough) a `clear` becomes `open` and `road_limited` is true.
+  Vehicle swaps do not fix this; more drivers on the same roads or coarser segments do. The calls `decide` and
+  `fit_split` work on trip residuals and do not make this check.
 - Assumes a driver's effect is the same in every vehicle and on every road; the paper tests departures from this.
 
 ## License

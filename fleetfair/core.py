@@ -63,7 +63,11 @@ def expected_fuel(visits: pd.DataFrame, *, trip="trip", driver="driver", vehicle
     nveh = V.groupby(segment)[vehicle].nunique()
     V = V[V[segment].map(nveh) >= min_vehicles].reset_index(drop=True)
     if V.empty:
-        raise ValueError("no visits left after filtering; lower min_vehicles or min_visit_km")
+        raise ValueError(
+            f"no visits left after filtering: no road segment was driven by at least {min_vehicles} vehicles. The "
+            "method needs roads shared by several drivers; use coarser segments or more trips. Lowering min_vehicles "
+            "makes the fit run, but where few drivers share a road the road effect hides a driver's waste, so "
+            "FleetFair.drivers() reports such drivers as open, not clear.")
     per_trip = V.groupby(trip)[[driver, vehicle, week]].nunique()
     if (per_trip > 1).any().any():
         raise ValueError("each trip must have a single driver, vehicle and week")

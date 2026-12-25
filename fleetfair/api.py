@@ -34,9 +34,10 @@ class FleetFair:
     """
 
     def __init__(self, tolerance=0.10, level=0.90, mode="cautious", min_vehicles=5, min_visit_km=0.03,
-                 columns=None):
+                 columns=None, min_road_sharing=0.6):
         self.tolerance, self.level, self.mode = tolerance, level, mode
         self.min_vehicles, self.min_visit_km = min_vehicles, min_visit_km
+        self.min_road_sharing = min_road_sharing
         self.columns = dict(trip="trip", driver="driver", vehicle="vehicle", week="week", segment="segment",
                             km="km", fuel="fuel")
         self.columns.update(columns or {})
@@ -90,8 +91,25 @@ class FleetFair:
         return T.drop(columns="_wz")
 
     # ------------------------------------------------------------------------------------------------ outputs
+    def road_sharing(self):
+        """Per driver: the share of km driven by OTHER drivers on the segments this driver uses (km-weighted mean,
+        0 to 1). At 0 the driver is alone on every segment: the road effects then absorb the driver's effect, and
+        the estimate is near zero whatever the driver does. k equally active drivers per segment give 1 - 1/k."""
+        V = self._visits
+        V = V[(V.km >= self.min_visit_km) & (V.fuel > 0) & V.segment.isin(self._model["segment"].index)]
+        g = V.groupby(["driver", "segment"], as_index=False).km.sum()
+        others = 1.0 - g.km / g.groupby("segment").km.transform("sum")
+        return (others * g.km).groupby(g.driver).sum() / g.groupby("driver").km.sum()
+
     def drivers(self):
-        return decide(self.fit_, self.tolerance, self.level, self.mode)
+        """One row per driver. A `clear` is changed to `open` when road_sharing is below min_road_sharing: too few
+        other drivers use the same roads to tell a costly road from a wasteful driver. Flags are kept, because the
+        road effects can only shrink a driver's excess this way."""
+        d = decide(self.fit_, self.tolerance, self.level, self.mode)
+        d["road_sharing"] = self.road_sharing().reindex(d.driver).values
+        d["road_limited"] = ~(d.road_sharing >= self.min_road_sharing)
+        d.loc[d.road_limited & (d.decision == "clear"), "decision"] = "open"
+        return d
 
     def vehicles(self):
         return vehicles(self.fit_, self.mode, self.level)
@@ -107,4 +125,5 @@ class FleetFair:
         counts = d.decision.value_counts().reindex(["flag", "clear", "open"]).fillna(0).astype(int)
         return {"drivers": len(d), **counts.to_dict(), "settled_share": round(float((d.decision != "open").mean()), 3),
                 "vehicles": self.fit_.n, "trips": len(self.trips_), "segments": len(self.segments_),
-                "unlinked_drivers": int((d.link == "unlinked").sum())}
+                "unlinked_drivers": int((d.link == "unlinked").sum()),
+                "road_limited_drivers": int(d.road_limited.sum())}

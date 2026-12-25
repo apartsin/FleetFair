@@ -69,3 +69,38 @@ def test_grid_segments_directions():
     s = grid_segments([42.3, 42.3, 42.3, 42.3], [-83.7] * 4, [0, 90, 180, 270])
     assert len(set(s)) == 4
     assert len(set(grid_segments([42.3, 42.3], [-83.7, -83.7]))) == 1
+
+
+def _private_roads(drivers_per_segment, seed=0, n=20, segs=60):
+    """Fleet with swaps where each segment is open to a fixed number of drivers; driver 0 wastes 30%."""
+    rng = np.random.default_rng(seed); access = [rng.choice(n, drivers_per_segment, replace=False) for _ in range(segs)]
+    road, veh = rng.normal(0, 0.2, segs), rng.normal(0, 0.1, n); rows = []; trip = 0
+    for d in range(n):
+        mine = [s for s in range(segs) if d in access[s]] or [segs + d]
+        for k in range(30):
+            v = d if rng.random() < 0.7 else int(rng.integers(n)); trip += 1; e = rng.normal(0, 0.08)
+            for s in rng.choice(mine, 10):
+                lf = (road[s] if s < segs else 0) + veh[v] + (np.log(1.3) if d == 0 else 0) + e + rng.normal(0, 0.2)
+                rows.append((trip, d, v, k // 5, s, 0.2, 0.2 * np.exp(lf)))
+    return pd.DataFrame(rows, columns=["trip", "driver", "vehicle", "week", "segment", "km", "fuel"])
+
+
+def test_private_roads_never_clear():
+    """Alone on their roads, a 30% wasteful driver looks average: the answer must be open, never clear."""
+    for seed in range(3):
+        fs = FleetFair(min_vehicles=1).fit(_private_roads(1, seed)); d = fs.drivers().set_index("driver")
+        assert d.road_sharing.max() < 1e-9 and d.road_limited.all() and (d.decision == "open").all()
+        assert fs.summary()["road_limited_drivers"] == len(d)
+        raw = FleetFair(min_vehicles=1, min_road_sharing=0.0).fit(_private_roads(1, seed)).drivers().set_index("driver")
+        assert raw.decision[0] == "clear"     # what the guard prevents
+
+
+def test_shared_roads_unaffected():
+    d = FS.drivers(); assert not d.road_limited.any()
+    d = FleetFair().fit(_private_roads(20)).drivers().set_index("driver")
+    assert d.decision[0] == "flag" and abs(d.road_sharing.mean() - 0.95) < 0.02
+
+
+def test_guard_after_update():
+    v = _private_roads(20); fs = FleetFair().fit(v[v.trip <= 500]); fs.update(v[v.trip > 500])
+    assert fs.road_sharing().between(0, 1).all() and len(fs.drivers()) == len(fs.road_sharing())

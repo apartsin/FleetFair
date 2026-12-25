@@ -3,8 +3,7 @@
 Find drivers who waste fuel without blaming them for their vehicles or routes, and plan which vehicle swaps would
 settle the cases the data cannot yet decide.
 
-Companion code to *Fair Fuel Attribution in Sparse Fleet Telematics: Uncertainty-Aware Driver Assessment and
-Targeted Vehicle Swaps* (Apartsin and Aperstein).
+Companion code to *When Should a Fleet Flag a Driver for High Fuel Use? A Simulation Using Recorded Trips* (Apartsin and Aperstein).
 
 ## What it does
 
@@ -98,5 +97,5 @@ MIT, see [LICENSE](LICENSE).
 
 ## Citation
 
-If you use FleetFair, please cite: A. Apartsin and Y. Aperstein, *Fair Fuel Attribution in Sparse Fleet Telematics:
-Uncertainty-Aware Driver Assessment and Targeted Vehicle Swaps* (2026).
+If you use FleetFair, please cite: A. Apartsin and Y. Aperstein, *When Should a Fleet Flag a Driver for High Fuel
+Use? A Simulation Using Recorded Trips* (2026).

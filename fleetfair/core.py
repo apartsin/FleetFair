@@ -14,6 +14,7 @@ fitted with trip weights 1 / (a + b / km). Two modes:
 Driver effects are contrasts with the fleet-average driver.
 
 Decisions: flag if the lower interval bound exceeds the tolerance, clear if the upper bound is below it, else open.
+A driver without a swap link to another driver is never flagged: nothing in the data separates driver from vehicle.
 
 Planner: greedy choice of vehicle loans (driver d drives vehicle c for a block of trips) that most reduce the
 posterior variance of drivers near the tolerance, each driver weighted by exp(-((estimate - tolerance) / sd)^2 / 2).
@@ -206,6 +207,7 @@ def _zcrit(level):
 
 def decide(fit: SplitFit, tolerance=0.10, level=0.90, mode="cautious") -> pd.DataFrame:
     """Three-way decision per driver: flag (lower bound > tolerance), clear (upper bound < tolerance) or open.
+    A driver whose link is 'unlinked' is never flagged (open instead): no swap separates the driver from the vehicle.
     In sensitive mode, drivers that fail the scoring rule are left open."""
     m = fit.modes[mode]; zc = _zcrit(level)
     est, sd = m["est"], m["sd"]
@@ -217,9 +219,10 @@ def decide(fit: SplitFit, tolerance=0.10, level=0.90, mode="cautious") -> pd.Dat
         scored = (sd <= 0.05) & (away >= 1) & (visitors >= 1)
     else:
         scored = np.ones(fit.nD, bool)
-    dec = np.where(scored & (lo > tolerance), "flag", np.where(scored & (hi < tolerance), "clear", "open"))
+    link = link_groups(fit); linked = link != "unlinked"
+    dec = np.where(scored & linked & (lo > tolerance), "flag", np.where(scored & (hi < tolerance), "clear", "open"))
     out = pd.DataFrame({"driver": fit.driver_ids, "estimate": est, "lower": lo, "upper": hi, "sd": sd,
-                        "decision": dec, "link": link_groups(fit),
+                        "decision": dec, "link": link,
                         "trips": np.bincount(fit.drv, minlength=fit.nD),
                         "km": np.bincount(fit.drv, fit.km, fit.nD), "home_vehicle": fit.vehicle_ids[fit.home]})
     out["percent"] = 100 * (np.exp(out["estimate"]) - 1)

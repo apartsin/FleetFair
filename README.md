@@ -14,7 +14,8 @@ Targeted Vehicle Swaps* (Apartsin and Aperstein).
    vehicle's, with a 90% interval.
 3. **Three answers per driver.** `flag` (uses more fuel than the tolerance you set), `clear`, or `open` (not yet
    decided). Each driver also gets a link label: `main`, `small` or `unlinked` (no swap connects this driver to
-   others, so the answer rests on the prior).
+   others). An `unlinked` driver is never flagged, since nothing separates the driver from the vehicle; a `clear` for
+   such a driver rests on the prior.
 4. **Swap plan.** Lists which driver should drive which vehicle for a few trips to settle the open drivers.
 5. **Update.** Add the trips driven since (for example the planned loans) and refit.
 
@@ -81,8 +82,8 @@ wrong; 16,163 clears, 95 wrong). It needs the paper's analysis scripts and proce
 ## Limits
 
 - Batch tool: it reads a trip table and writes reports; no streaming or route planning.
-- Drivers need some shared vehicles: a driver whose vehicle no one else drives is `unlinked`, and their answer rests
-  on the fleet prior.
+- Drivers need some shared vehicles: a driver whose vehicle no one else drives is `unlinked`. They are never flagged,
+  and a `clear` rests on the fleet prior.
 - Drivers need shared roads: if a driver is alone on most of their road segments, the road estimates absorb the
   driver's waste and the estimate falls towards zero. `drivers()` reports `road_sharing`, the share of km driven by
   others on the driver's segments (k equally active drivers per segment give 1 - 1/k). Below `min_road_sharing`

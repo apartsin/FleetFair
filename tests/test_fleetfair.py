@@ -104,3 +104,19 @@ def test_shared_roads_unaffected():
 def test_guard_after_update():
     v = _private_roads(20); fs = FleetFair().fit(v[v.trip <= 500]); fs.update(v[v.trip > 500])
     assert fs.road_sharing().between(0, 1).all() and len(fs.drivers()) == len(fs.road_sharing())
+
+
+def _spread_fleet(n=60, seed=0):
+    """Drivers differ a lot (sd 0.30), vehicles little; driver 0 keeps vehicle 0 and nobody else drives it."""
+    rng = np.random.default_rng(seed); dr = rng.normal(0, 0.30, n); dr[0] = 1.2; veh = rng.normal(0, 0.05, n); rows = []; t = 0
+    for d in range(n):
+        for k in range(20):
+            v = d if d == 0 or rng.random() > 0.3 else int(rng.integers(1, n)); t += 1
+            for s in rng.choice(40, 8, replace=False): rows.append((t, d, v, k // 5, int(s), 0.3, 0.3 * np.exp(dr[d] + veh[v] + rng.normal(0, 0.1))))
+    return pd.DataFrame(rows, columns=["trip", "driver", "vehicle", "week", "segment", "km", "fuel"])
+
+
+def test_unlinked_never_flagged():
+    d = FleetFair().fit(_spread_fleet()).drivers().set_index("driver")
+    assert d.link[0] == "unlinked" and d.lower[0] > 0.10     # the interval alone would flag this driver
+    assert d.decision[0] == "open" and (d[d.link != "unlinked"].decision == "flag").any()

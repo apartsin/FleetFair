@@ -59,6 +59,23 @@ def test_plan_and_update_narrow_intervals():
     assert (after.decision == "open").sum() <= (before.decision == "open").sum()
 
 
+def test_goals_lend_only_to_open_drivers_in_order():
+    d = FS.drivers().set_index("driver"); op = d[d.decision == "open"]
+    for goal, key in [("settle", op.sd), ("find", (op.estimate - 0.10) / op.sd)]:
+        plan = FS.plan_swaps(budget=len(op), block=5, goal=goal)
+        assert list(plan.driver) == list(key.sort_values(ascending=False, kind="stable").index)
+        assert plan.vehicle.value_counts().max() <= 2
+        assert all(d.home_vehicle[r.driver] != r.vehicle for r in plan.itertuples())
+
+
+def test_rounds_drop_settled_drivers():
+    fs = FleetFair(tolerance=0.10).fit(V, A)
+    for k in range(3):
+        d = fs.drivers().set_index("driver"); plan = fs.plan_swaps(budget=5, goal="settle")
+        assert (d.decision[plan.driver] == "open").all()
+        new = drive_loans(plan).copy(); new["trip"] = new.trip + 1_000_000 * (k + 1); fs.update(new)
+
+
 def test_depots_respected():
     dep = {f"D{i:03d}": i % 4 for i in range(40)}; vdep = {f"V{i:03d}": i % 4 for i in range(40)}
     plan = FS.plan_swaps(budget=10, driver_depot=dep, vehicle_depot=vdep)

@@ -15,7 +15,8 @@ Companion code to *Driver, Vehicle or Route? FleetFair, an Open-Source Toolkit f
    decided). Each driver also gets a link label: `main`, `small` or `unlinked` (no swap connects this driver to
    others). An `unlinked` driver is never flagged, since nothing separates the driver from the vehicle; a `clear` for
    such a driver rests on the prior.
-4. **Swap plan.** Lists which driver should drive which vehicle for a few trips to settle the open drivers.
+4. **Swap plan.** Lists which driver should drive which vehicle for a few trips. Choose a goal: `settle` as many open
+   drivers as possible, or `find` drivers above the tolerance first. Plan in rounds: settled drivers then drop out.
 5. **Update.** Add the trips driven since (for example the planned loans) and refit.
 
 Effects are on log fuel per km: a tolerance of 0.10 is about 10.5% more fuel than the fleet-average driver.
@@ -50,9 +51,10 @@ fs.summary()              # counts of flag / clear / open
 fs.drivers()              # one row per driver: estimate, 90% interval, decision, link, home vehicle
 fs.vehicles()             # vehicle effects (type + deviation)
 fs.segments()             # road-segment cost relative to the average segment
-plan = fs.plan_swaps(budget=20, block=5)   # 20 loans of 5 trips; depots: driver_depot=..., vehicle_depot=...
-# ... drive the loans, collect the new visits ...
-fs.update(new_visits)     # road model kept fixed by default; refit_roads=True refits it
+for round in range(4):    # e.g. four rounds of 20 loans
+    plan = fs.plan_swaps(budget=20, block=5, goal="settle")   # or goal="find"; depots: driver_depot=..., vehicle_depot=...
+    # ... drive the loans, collect the new visits ...
+    fs.update(new_visits) # road model kept fixed by default; refit_roads=True refits it
 fs.drivers().to_csv("drivers.csv", index=False)
 ```
 

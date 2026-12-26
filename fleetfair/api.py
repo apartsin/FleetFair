@@ -117,7 +117,12 @@ class FleetFair:
     def segments(self):
         return self.segments_
 
-    def plan_swaps(self, budget=20, block=5, **kw):
+    def plan_swaps(self, budget=20, block=5, goal="weighted", **kw):
+        """goal="settle" (widest intervals first) or "find" (most likely above the tolerance first) lend only to the
+        drivers that drivers() reports as open; repeat plan, drive, update in rounds. See core.plan_swaps."""
+        if goal != "weighted" and "open_drivers" not in kw:
+            kw["open_drivers"] = (self.drivers().set_index("driver").decision.reindex(self.fit_.driver_ids) == "open").values
+        kw["goal"] = goal
         return plan_swaps(self.fit_, budget=budget, block=block, tolerance=self.tolerance, mode=self.mode, **kw)
 
     def summary(self):

@@ -240,13 +240,22 @@ def vehicles(fit: SplitFit, mode="cautious", level=0.90) -> pd.DataFrame:
 
 # ----------------------------------------------------------------------------------------------------------- planner
 def plan_swaps(fit: SplitFit, budget=20, block=5, tolerance=0.10, mode="cautious", allowed=None,
-               driver_depot=None, vehicle_depot=None, max_blocks_per_vehicle=None, block_km=None) -> pd.DataFrame:
+               driver_depot=None, vehicle_depot=None, max_blocks_per_vehicle=None, block_km=None, goal="weighted",
+               open_drivers=None) -> pd.DataFrame:
     """Greedy plan of `budget` loans; each loan = driver d drives vehicle c for `block` trips.
 
     allowed: optional boolean array (drivers x vehicles). By default every pair except a driver's own home vehicle.
     driver_depot / vehicle_depot: optional mappings (id -> depot); loans then stay inside a depot.
+    goal: "weighted" (default) reduces the uncertainty that matters most near the tolerance, planned in one go;
+      "settle" lends to open drivers with the widest intervals first; "find" lends to open drivers most likely to be
+      above the tolerance first. For "settle" and "find" each driver gets the allowed vehicle whose effect is best
+      known, at most two loans per vehicle unless max_blocks_per_vehicle says otherwise. Plan a part of the budget,
+      drive it, update() and plan again: settled drivers then drop out.
+    open_drivers: optional boolean array (drivers); by default the drivers whose 90% interval contains the tolerance.
     block_km: typical trip length used to value a planned trip (default: median trip km).
-    Returns one row per loan with the planner's score (weighted variance reduction)."""
+    Returns one row per loan with the planner's score (weighted variance reduction, or the driver's priority)."""
+    if goal not in ("weighted", "settle", "find"):
+        raise ValueError("goal must be 'weighted', 'settle' or 'find'")
     m = fit.modes[mode]; n, nD, q, p, Z = fit.n, fit.nD, fit.q, fit.p, fit.Z
     if allowed is None:
         allowed = np.ones((nD, n), bool); allowed[np.arange(nD), fit.home] = False
@@ -255,6 +264,9 @@ def plan_swaps(fit: SplitFit, budget=20, block=5, tolerance=0.10, mode="cautious
         dd = pd.Series(driver_depot).reindex(fit.driver_ids).values
         vd = pd.Series(vehicle_depot).reindex(fit.vehicle_ids).values
         allowed &= dd[:, None] == vd[None, :]
+    if goal != "weighted":
+        return _plan_by_priority(fit, m, allowed, budget, block, tolerance, goal,
+                                 2 if max_blocks_per_vehicle is None else max_blocks_per_vehicle, open_drivers)
     rem = np.full(n, np.inf if max_blocks_per_vehicle is None else max_blocks_per_vehicle * block, float)
     km0 = float(np.median(fit.km)) if block_km is None else float(block_km)
     ab, phi, Ld = fit.ab, m["phi"], fit.Ld
@@ -276,4 +288,23 @@ def plan_swaps(fit: SplitFit, budget=20, block=5, tolerance=0.10, mode="cautious
         rem[c] -= block
         x = np.zeros(p); x[0] = 1; x[1:1 + q] = Z[c]; x[1 + q + c] = 1; x[1 + q + n + d] = 1
         Ax = Ai @ x; Ai -= np.outer(Ax, Ax) * wb / (1 + wb * x @ Ax)
+    return pd.DataFrame(acts, columns=["step", "driver", "vehicle", "trips", "score"])
+
+
+def _plan_by_priority(fit, m, allowed, budget, block, tolerance, goal, max_blocks, open_drivers=None):
+    """Open drivers in order of priority, one loan each per pass, each with the best-known allowed vehicle."""
+    est, sd = m["est"], m["sd"]
+    if open_drivers is None:
+        open_drivers = ~(est - 1.645 * sd > tolerance) & ~(est + 1.645 * sd < tolerance)
+    key = sd if goal == "settle" else (est - tolerance) / np.maximum(sd, 1e-9)
+    ids = np.where(np.asarray(open_drivers, bool))[0]; order = ids[np.argsort(-key[ids], kind="stable")]
+    known = np.diag(m["V"])[1 + fit.q:1 + fit.q + fit.n]
+    left = np.broadcast_to(np.asarray(max_blocks), (fit.n,)).copy(); acts = []; i = stalled = 0
+    while len(order) and len(acts) < budget and stalled < len(order):
+        d = order[i % len(order)]; i += 1
+        cand = np.where(allowed[d] & (left >= 1))[0]
+        if len(cand) == 0:
+            stalled += 1; continue
+        c = cand[np.argmin(known[cand])]; left[c] -= 1; stalled = 0
+        acts.append((len(acts) + 1, fit.driver_ids[d], fit.vehicle_ids[c], block, float(key[d])))
     return pd.DataFrame(acts, columns=["step", "driver", "vehicle", "trips", "score"])
